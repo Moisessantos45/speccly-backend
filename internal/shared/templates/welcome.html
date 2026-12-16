@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>Bienvenido a Speccly</title>
+    <style>
+        @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+        :root {
+            color-scheme: light dark;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #fafafa;
+            color: #111111;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .card {
+            background-color: #ffffff;
+            border: 1px solid #e6e6e6;
+            border-radius: 24px;
+            box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 24px 32px;
+            border-bottom: 1px solid #efefef;
+        }
+
+        .brand {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #111111;
+        }
+
+        .badge-emerald {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 600;
+            background-color: #e3fdf0;
+            border: 1px solid #8ee8bc;
+            color: #00b050;
+        }
+
+        .title {
+            margin: 0 0 10px 0;
+            font-size: 22px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: #111111;
+            line-height: 1.3;
+        }
+
+        .body-text {
+            margin: 0 0 20px 0;
+            font-size: 15px;
+            line-height: 1.65;
+            color: #666666;
+        }
+
+        .btn-primary {
+            display: inline-block;
+            padding: 12px 28px;
+            border-radius: 9999px;
+            background-color: #191919;
+            background-image: linear-gradient(180deg, #3b3b3b 0%, #191919 100%);
+            color: #ffffff !important;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 600;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 6px rgba(0, 0, 0, 0.18);
+        }
+
+        .card-footer {
+            background-color: #fafafa;
+            border-top: 1px solid #efefef;
+            padding: 20px 32px;
+            text-align: center;
+        }
+
+        .muted {
+            margin: 0;
+            font-size: 12px;
+            line-height: 1.6;
+            color: #8b8b8b;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            body {
+                background-color: #0f0f0f !important;
+                color: #ffffff !important;
+            }
+            .card {
+                background-color: #1a1a1a !important;
+                border-color: #333333 !important;
+            }
+            .card-header {
+                border-bottom-color: #262626 !important;
+            }
+            .brand,
+            .title {
+                color: #ffffff !important;
+            }
+            .body-text {
+                color: #cccccc !important;
+            }
+            .badge-emerald {
+                background-color: #112e21 !important;
+                border-color: #195e3d !important;
+                color: #00cd5f !important;
+            }
+            .btn-primary {
+                background-color: #ffffff !important;
+                background-image: linear-gradient(180deg, #f2f2f2 0%, #d4d4d4 100%) !important;
+                color: #111111 !important;
+            }
+            .card-footer {
+                background-color: #141414 !important;
+                border-top-color: #262626 !important;
+            }
+            .muted {
+                color: #7a7a7a !important;
+            }
+        }
+    </style>
+</head>
+
+<body style="margin:0;padding:0;background-color:#fafafa;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="padding:36px 16px;">
+        <tr>
+            <td align="center">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="card" style="max-width:560px;">
+                    <tr>
+                        <td class="card-header">
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                                <tr>
+                                    <td align="left" class="brand">
+                                        <span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background-color:#432cf1;vertical-align:middle;margin-right:8px;"></span>Speccly
+                                    </td>
+                                    <td align="right">
+                                        <span class="badge-emerald">Cuenta activada</span>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding:32px;">
+                            <h1 class="title">¡Te damos la bienvenida, {{.Name}}!</h1>
+                            <p class="body-text">
+                                Tu cuenta en <strong style="color:inherit;">Speccly</strong> ha sido verificada y activada con éxito.
+                                Ya puedes organizar tus espacios, colaborar con tu equipo y gestionar tus tareas en un entorno limpio y enfocado.
+                            </p>
+                            <div style="text-align:center;margin:28px 0 8px 0;">
+                                <a href="{{.LoginLink}}" class="btn-primary">Ir a mi espacio</a>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="card-footer">
+                            <p class="muted">© 2026 Speccly · Todos los derechos reservados</p>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+
+</html>
