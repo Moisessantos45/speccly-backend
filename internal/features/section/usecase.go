@@ -2,24 +2,35 @@ package section
 
 import (
 	"context"
+	"encoding/json"
+	"log"
 	"math"
 	"speccly/internal/features/space"
 	"speccly/internal/models"
 	"speccly/internal/shared/errorsx"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+)
+
+const (
+	cacheKeySectionStatuses = "catalog:section:statuses"
+	catalogCacheTTL         = 24 * time.Hour
 )
 
 type UseCase struct {
 	repo    Repository
 	ucSpace space.Service
+	rd      *redis.Client
 }
 
-func NewUseCase(repo Repository, ucSpace space.Service) Service {
+func NewUseCase(repo Repository, ucSpace space.Service, rd *redis.Client) Service {
 	return &UseCase{
 		repo:    repo,
 		ucSpace: ucSpace,
+		rd:      rd,
 	}
 }
 
@@ -28,7 +39,38 @@ func (uc *UseCase) GetAllStatuses(ctx context.Context, authID uint64) ([]models.
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
 
-	return uc.repo.GetAllStatuses(ctx)
+	if uc.rd != nil {
+		var cached []models.SpaceSectionStatus
+		if raw, err := uc.rd.Get(ctx, cacheKeySectionStatuses).Result(); err == nil && raw != "" {
+			if err := json.Unmarshal([]byte(raw), &cached); err == nil && len(cached) > 0 {
+				return cached, nil
+			}
+		}
+	}
+
+	statuses, err := uc.repo.GetAllStatuses(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if uc.rd != nil && len(statuses) > 0 {
+		go func(key string, data []models.SpaceSectionStatus) {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("Recovered in cache goroutine: %v", r)
+				}
+			}()
+
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if payload, err := json.Marshal(data); err == nil {
+				uc.rd.Set(ctxTimeout, key, payload, catalogCacheTTL)
+			}
+		}(cacheKeySectionStatuses, statuses)
+	}
+
+	return statuses, nil
 }
 
 func (uc *UseCase) GetAll(ctx context.Context, authID uint64, spaceSlug string, statusID uint64, page int, pageSize int) (*Paginated, error) {

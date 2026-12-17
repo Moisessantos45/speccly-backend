@@ -47,10 +47,10 @@ func Init() {
 	spaceUc = space.NewUseCase(spRp, authUc, rd, frontendURL)
 
 	secRp := section.NewPostgresRepository(db.DB)
-	sectionUc = section.NewUseCase(secRp, spaceUc)
+	sectionUc = section.NewUseCase(secRp, spaceUc, rd)
 
 	tRp := tasks.NewPostgresRepository(db.DB)
-	tasksUc = tasks.NewUseCase(tRp, spaceUc, sectionUc)
+	tasksUc = tasks.NewUseCase(tRp, spaceUc, sectionUc, rd)
 
 	stRp := storage.NewPostgresRepository(db.DB)
 	storageUc = storage.NewUseCase(stRp)

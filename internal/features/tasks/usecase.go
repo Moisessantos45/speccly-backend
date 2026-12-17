@@ -2,6 +2,8 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
+	"log"
 	"math"
 	"speccly/internal/features/section"
 	"speccly/internal/features/space"
@@ -11,19 +13,28 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+)
+
+const (
+	cacheKeyExecutionModes     = "catalog:tasks:execution_modes"
+	cacheKeySubmissionStatuses = "catalog:tasks:submission_statuses"
+	catalogCacheTTL            = 24 * time.Hour
 )
 
 type UseCase struct {
 	repo      Repository
 	ucSpace   space.Service
 	ucSection section.Service
+	rd        *redis.Client
 }
 
-func NewUseCase(repo Repository, ucSpace space.Service, ucSection section.Service) Service {
+func NewUseCase(repo Repository, ucSpace space.Service, ucSection section.Service, rd *redis.Client) Service {
 	return &UseCase{
 		repo:      repo,
 		ucSpace:   ucSpace,
 		ucSection: ucSection,
+		rd:        rd,
 	}
 }
 
@@ -42,14 +53,78 @@ func (uc *UseCase) GetAllExecutionModes(ctx context.Context, authID uint64) ([]m
 	if authID == 0 {
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
-	return uc.repo.GetAllExecutionModes(ctx)
+
+	if uc.rd != nil {
+		var cached []models.ExecutionMode
+		if raw, err := uc.rd.Get(ctx, cacheKeyExecutionModes).Result(); err == nil && raw != "" {
+			if err := json.Unmarshal([]byte(raw), &cached); err == nil && len(cached) > 0 {
+				return cached, nil
+			}
+		}
+	}
+
+	modes, err := uc.repo.GetAllExecutionModes(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if uc.rd != nil && len(modes) > 0 {
+		go func(key string, data []models.ExecutionMode) {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("Recovered in cache goroutine: %v", r)
+				}
+			}()
+
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if payload, err := json.Marshal(data); err == nil {
+				uc.rd.Set(ctxTimeout, key, payload, catalogCacheTTL)
+			}
+		}(cacheKeyExecutionModes, modes)
+	}
+
+	return modes, nil
 }
 
 func (uc *UseCase) GetAllSubmissionStatus(ctx context.Context, authID uint64) ([]models.SubmissionStatus, error) {
 	if authID == 0 {
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
-	return uc.repo.GetAllSubmissionStatus(ctx)
+
+	if uc.rd != nil {
+		var cached []models.SubmissionStatus
+		if raw, err := uc.rd.Get(ctx, cacheKeySubmissionStatuses).Result(); err == nil && raw != "" {
+			if err := json.Unmarshal([]byte(raw), &cached); err == nil && len(cached) > 0 {
+				return cached, nil
+			}
+		}
+	}
+
+	statuses, err := uc.repo.GetAllSubmissionStatus(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if uc.rd != nil && len(statuses) > 0 {
+		go func(key string, data []models.SubmissionStatus) {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("Recovered in cache goroutine: %v", r)
+				}
+			}()
+
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if payload, err := json.Marshal(data); err == nil {
+				uc.rd.Set(ctxTimeout, key, payload, catalogCacheTTL)
+			}
+		}(cacheKeySubmissionStatuses, statuses)
+	}
+
+	return statuses, nil
 }
 
 func (uc *UseCase) GetAll(ctx context.Context, authID uint64, spaceSlug string, sectionID uint64, memberAuthID uint64, statusID uint64, page int, pageSize int) (*Paginated, error) {

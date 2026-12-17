@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"speccly/internal/features/auth"
 	"speccly/internal/models"
@@ -27,6 +28,11 @@ const (
 	spaceInvitationRedisPrefix  = "space_invitation:"
 	spaceInvitationActivePrefix = "space_invitation_active:"
 	spaceInvitationRedisTimeout = 2 * time.Second
+
+	cacheKeyRoles        = "catalog:space:roles"
+	cacheKeySpaceTypes   = "catalog:space:types"
+	cacheKeyMemberStatus = "catalog:space:member_statuses"
+	catalogCacheTTL      = 24 * time.Hour
 )
 
 type UseCase struct {
@@ -91,7 +97,38 @@ func (uc *UseCase) GetAllRoles(ctx context.Context, authID uint64) ([]models.Rol
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
 
-	return uc.repo.GetAllRoles(ctx)
+	if uc.rd != nil {
+		var cached []models.Role
+		if raw, err := uc.rd.Get(ctx, cacheKeyRoles).Result(); err == nil && raw != "" {
+			if err := json.Unmarshal([]byte(raw), &cached); err == nil && len(cached) > 0 {
+				return cached, nil
+			}
+		}
+	}
+
+	roles, err := uc.repo.GetAllRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if uc.rd != nil && len(roles) > 0 {
+		go func(key string, data []models.Role) {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("Recovered in cache goroutine: %v", r)
+				}
+			}()
+
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if payload, err := json.Marshal(data); err == nil {
+				uc.rd.Set(ctxTimeout, key, payload, catalogCacheTTL)
+			}
+		}(cacheKeyRoles, roles)
+	}
+
+	return roles, nil
 }
 
 func (uc *UseCase) GetAllSpaceTypes(ctx context.Context, authID uint64) ([]models.SpaceType, error) {
@@ -99,7 +136,38 @@ func (uc *UseCase) GetAllSpaceTypes(ctx context.Context, authID uint64) ([]model
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
 
-	return uc.repo.GetAllSpaceTypes(ctx)
+	if uc.rd != nil {
+		var cached []models.SpaceType
+		if raw, err := uc.rd.Get(ctx, cacheKeySpaceTypes).Result(); err == nil && raw != "" {
+			if err := json.Unmarshal([]byte(raw), &cached); err == nil && len(cached) > 0 {
+				return cached, nil
+			}
+		}
+	}
+
+	types, err := uc.repo.GetAllSpaceTypes(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if uc.rd != nil && len(types) > 0 {
+		go func(key string, data []models.SpaceType) {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("Recovered in cache goroutine: %v", r)
+				}
+			}()
+
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if payload, err := json.Marshal(data); err == nil {
+				uc.rd.Set(ctxTimeout, key, payload, catalogCacheTTL)
+			}
+		}(cacheKeySpaceTypes, types)
+	}
+
+	return types, nil
 }
 
 func (uc *UseCase) GetAllStatusMembers(ctx context.Context, authID uint64) ([]models.SpaceMemberStatus, error) {
@@ -107,7 +175,38 @@ func (uc *UseCase) GetAllStatusMembers(ctx context.Context, authID uint64) ([]mo
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
 
-	return uc.repo.GetAllStatusMembers(ctx)
+	if uc.rd != nil {
+		var cached []models.SpaceMemberStatus
+		if raw, err := uc.rd.Get(ctx, cacheKeyMemberStatus).Result(); err == nil && raw != "" {
+			if err := json.Unmarshal([]byte(raw), &cached); err == nil && len(cached) > 0 {
+				return cached, nil
+			}
+		}
+	}
+
+	statuses, err := uc.repo.GetAllStatusMembers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if uc.rd != nil && len(statuses) > 0 {
+		go func(key string, data []models.SpaceMemberStatus) {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("Recovered in cache goroutine: %v", r)
+				}
+			}()
+
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if payload, err := json.Marshal(data); err == nil {
+				uc.rd.Set(ctxTimeout, key, payload, catalogCacheTTL)
+			}
+		}(cacheKeyMemberStatus, statuses)
+	}
+
+	return statuses, nil
 }
 
 func (uc *UseCase) GetAll(ctx context.Context, authID uint64, page int, pageSize int) (*Paginated, error) {
