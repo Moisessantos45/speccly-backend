@@ -5,6 +5,7 @@ import (
 	"errors"
 	"speccly/internal/models"
 	"speccly/internal/shared/helper"
+	"speccly/internal/shared/utils"
 
 	"gorm.io/gorm"
 )
@@ -461,7 +462,7 @@ func (r *PostgresRepository) GetDashboard(ctx context.Context, spaceID uint64, a
 		r.db.WithContext(ctx).Table("task_submissions").
 			Joins("JOIN tasks ON tasks.id = task_submissions.task_id").
 			Joins("LEFT JOIN sections ON sections.id = tasks.section_id").
-			Where("tasks.space_id = ? AND tasks.due_date IS NOT NULL AND tasks.due_date <> '' AND tasks.due_date >= TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD') AND task_submissions.status_id NOT IN ?", spaceID, []uint64{8, 9}),
+			Where("tasks.space_id = ? AND tasks.due_date IS NOT NULL AND tasks.due_date <> '' AND tasks.due_date >= ? AND task_submissions.status_id NOT IN ?", spaceID, utils.AppTodayString(), []uint64{8, 9}),
 	)
 	if err := upcomingQ.Select(`
 		tasks.id AS id,

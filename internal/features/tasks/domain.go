@@ -4,6 +4,7 @@ import (
 	"context"
 	"speccly/internal/models"
 	"speccly/internal/shared/errorsx"
+	"speccly/internal/shared/utils"
 	"strings"
 	"time"
 )
@@ -229,6 +230,21 @@ func isAllowedPersonalAssigneeStatus(statusID uint64) bool {
 	}
 }
 
+func validateDueDate(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	parsed, err := time.Parse("2006-01-02", trimmed)
+	if err != nil {
+		return "", errorsx.BadRequest("La fecha límite debe tener formato YYYY-MM-DD")
+	}
+
+	today := utils.AppTodayUTC()
+	if !parsed.After(today) {
+		return "", errorsx.BadRequest("La fecha límite debe ser posterior al día de hoy")
+	}
+
+	return trimmed, nil
+}
+
 func newTask(spaceID uint64, authID uint64, sectionID *uint64, executionModeID uint64, title string, description string, requiresReview *bool, dueDate *string, color string, assigneeIDs []uint64, participantCount int64) (*models.Task, error) {
 	if spaceID == 0 || authID == 0 {
 		return nil, errorsx.BadRequest("Parámetros inválidos")
@@ -259,7 +275,11 @@ func newTask(spaceID uint64, authID uint64, sectionID *uint64, executionModeID u
 	var cleanDueDate *string
 	if dueDate != nil {
 		if trimmed := strings.TrimSpace(*dueDate); trimmed != "" {
-			cleanDueDate = &trimmed
+			validDate, err := validateDueDate(trimmed)
+			if err != nil {
+				return nil, err
+			}
+			cleanDueDate = &validDate
 		}
 	}
 
@@ -300,7 +320,11 @@ func buildTaskUpdateData(title *string, description *string, sectionID *uint64, 
 		if trimmed == "" {
 			data["due_date"] = nil
 		} else {
-			data["due_date"] = trimmed
+			validDate, err := validateDueDate(trimmed)
+			if err != nil {
+				return nil, err
+			}
+			data["due_date"] = validDate
 		}
 	}
 	if color != nil && strings.TrimSpace(*color) != "" {
