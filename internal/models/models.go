@@ -148,6 +148,14 @@ type ExecutionMode struct {
 	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
 }
 
+type TaskPriority struct {
+	ID   uint64 `json:"id" gorm:"primaryKey"`
+	Name string `json:"name" gorm:"size:20;not null;unique"`
+
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"autoUpdateTime"`
+}
+
 type Task struct {
 	ID              uint64  `json:"id" gorm:"primaryKey"`
 	SpaceID         uint64  `json:"space_id" gorm:"not null;index"`
@@ -159,7 +167,7 @@ type Task struct {
 	Description string `json:"description" gorm:"type:text;not null;default:''"`
 
 	RequiresReview bool    `json:"requires_review" gorm:"not null;default:true"`
-	Priority       string  `json:"priority" gorm:"size:10;not null;default:'MEDIUM';index"`
+	PriorityID     uint64  `json:"priority_id" gorm:"not null;default:2;index"`
 	DueDate        *string `json:"due_date" gorm:"size:20"`
 	Color          string  `json:"color" gorm:"size:20;not null;default:'#000000'"`
 
@@ -170,6 +178,7 @@ type Task struct {
 	Section       *Section      `json:"section,omitempty" gorm:"foreignKey:SectionID"`
 	CreatedByAuth Auth          `json:"-" gorm:"foreignKey:CreatedBy"`
 	ExecutionMode ExecutionMode `json:"execution_mode" gorm:"foreignKey:ExecutionModeID"`
+	Priority      TaskPriority  `json:"priority" gorm:"foreignKey:PriorityID"`
 }
 
 type SubmissionStatus struct {
@@ -261,6 +270,7 @@ var Models = []any{
 	&SpaceMember{},
 	&Section{},
 	&ExecutionMode{},
+	&TaskPriority{},
 	&Task{},
 	&SubmissionStatus{},
 	&TaskSubmission{},

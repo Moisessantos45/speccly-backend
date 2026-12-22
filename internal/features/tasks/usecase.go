@@ -19,6 +19,7 @@ import (
 const (
 	cacheKeyExecutionModes     = "catalog:tasks:execution_modes"
 	cacheKeySubmissionStatuses = "catalog:tasks:submission_statuses"
+	cacheKeyTaskPriorities     = "catalog:tasks:priorities"
 	catalogCacheTTL            = 24 * time.Hour
 )
 
@@ -127,20 +128,52 @@ func (uc *UseCase) GetAllSubmissionStatus(ctx context.Context, authID uint64) ([
 	return statuses, nil
 }
 
-func (uc *UseCase) GetAll(ctx context.Context, authID uint64, spaceSlug string, sectionID uint64, memberAuthID uint64, statusID uint64, priority string, page int, pageSize int) (*Paginated, error) {
+func (uc *UseCase) GetAllPriorities(ctx context.Context, authID uint64) ([]models.TaskPriority, error) {
+	if authID == 0 {
+		return nil, errorsx.BadRequest("Parámetros inválidos")
+	}
+
+	if uc.rd != nil {
+		var cached []models.TaskPriority
+		if raw, err := uc.rd.Get(ctx, cacheKeyTaskPriorities).Result(); err == nil && raw != "" {
+			if err := json.Unmarshal([]byte(raw), &cached); err == nil && len(cached) > 0 {
+				return cached, nil
+			}
+		}
+	}
+
+	priorities, err := uc.repo.GetAllPriorities(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if uc.rd != nil && len(priorities) > 0 {
+		go func(key string, data []models.TaskPriority) {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("Recovered in cache goroutine: %v", r)
+				}
+			}()
+
+			ctxTimeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if payload, err := json.Marshal(data); err == nil {
+				uc.rd.Set(ctxTimeout, key, payload, catalogCacheTTL)
+			}
+		}(cacheKeyTaskPriorities, priorities)
+	}
+
+	return priorities, nil
+}
+
+func (uc *UseCase) GetAll(ctx context.Context, authID uint64, spaceSlug string, sectionID uint64, memberAuthID uint64, statusID uint64, priorityID uint64, page int, pageSize int) (*Paginated, error) {
 	spaceSlug = strings.TrimSpace(spaceSlug)
 	if authID == 0 || spaceSlug == "" {
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
 	if _, err := uuid.Parse(spaceSlug); err != nil {
 		return nil, errorsx.BadRequest("El slug del espacio es inválido")
-	}
-	if priority != "" {
-		validPriority, err := normalizePriority(priority, false)
-		if err != nil {
-			return nil, err
-		}
-		priority = validPriority
 	}
 
 	sp, err := uc.ucSpace.GetSummaryBySlug(ctx, authID, spaceSlug)
@@ -167,7 +200,7 @@ func (uc *UseCase) GetAll(ctx context.Context, authID uint64, spaceSlug string, 
 	}
 
 	offset := (page - 1) * pageSize
-	items, total, err := uc.repo.GetAll(ctx, sp.ID, offset, pageSize, sectionID, memberAuthID, statusID, priority)
+	items, total, err := uc.repo.GetAll(ctx, sp.ID, offset, pageSize, sectionID, memberAuthID, statusID, priorityID)
 	if err != nil {
 		return nil, err
 	}
@@ -188,20 +221,13 @@ func (uc *UseCase) GetAll(ctx context.Context, authID uint64, spaceSlug string, 
 	}, nil
 }
 
-func (uc *UseCase) GetAllBySectionSlug(ctx context.Context, authID uint64, sectionSlug string, memberAuthID uint64, statusID uint64, priority string, page int, pageSize int) (*Paginated, error) {
+func (uc *UseCase) GetAllBySectionSlug(ctx context.Context, authID uint64, sectionSlug string, memberAuthID uint64, statusID uint64, priorityID uint64, page int, pageSize int) (*Paginated, error) {
 	sectionSlug = strings.TrimSpace(sectionSlug)
 	if authID == 0 || sectionSlug == "" {
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
 	if _, err := uuid.Parse(sectionSlug); err != nil {
 		return nil, errorsx.BadRequest("El slug de la sección es inválido")
-	}
-	if priority != "" {
-		validPriority, err := normalizePriority(priority, false)
-		if err != nil {
-			return nil, err
-		}
-		priority = validPriority
 	}
 
 	sec, err := uc.ucSection.GetSummaryBySlug(ctx, authID, sectionSlug)
@@ -230,7 +256,7 @@ func (uc *UseCase) GetAllBySectionSlug(ctx context.Context, authID uint64, secti
 	}
 
 	offset := (page - 1) * pageSize
-	items, total, err := uc.repo.GetAllBySectionID(ctx, sec.ID, authID, manager, offset, pageSize, effectiveMemberFilter, statusID, priority)
+	items, total, err := uc.repo.GetAllBySectionID(ctx, sec.ID, authID, manager, offset, pageSize, effectiveMemberFilter, statusID, priorityID)
 	if err != nil {
 		return nil, err
 	}
@@ -292,13 +318,6 @@ func (uc *UseCase) GetCalendar(ctx context.Context, authID uint64, spaceSlug str
 
 	if filter.StatusID > 0 && !isValidSubmissionStatus(filter.StatusID) {
 		return nil, errorsx.BadRequest("El parámetro 'status_id' es inválido")
-	}
-	if filter.Priority != "" {
-		validPriority, err := normalizePriority(filter.Priority, false)
-		if err != nil {
-			return nil, err
-		}
-		filter.Priority = validPriority
 	}
 
 	role, err := uc.ucSpace.GetMyRole(ctx, authID, spaceSlug)
@@ -368,7 +387,7 @@ func (uc *UseCase) GetByID(ctx context.Context, authID uint64, taskID uint64) (*
 	}, nil
 }
 
-func (uc *UseCase) Create(ctx context.Context, authID uint64, spaceSlug string, sectionID *uint64, executionModeID uint64, title string, description string, requiresReview *bool, priority string, dueDate *string, color string, assigneeIDs []uint64) error {
+func (uc *UseCase) Create(ctx context.Context, authID uint64, spaceSlug string, sectionID *uint64, executionModeID uint64, title string, description string, requiresReview *bool, priorityID *uint64, dueDate *string, color string, assigneeIDs []uint64) error {
 	spaceSlug = strings.TrimSpace(spaceSlug)
 	if authID == 0 || spaceSlug == "" {
 		return errorsx.BadRequest("Parámetros inválidos")
@@ -424,7 +443,7 @@ func (uc *UseCase) Create(ctx context.Context, authID uint64, spaceSlug string, 
 		return err
 	}
 
-	task, err := newTask(sp.ID, authID, validSectionID, executionModeID, title, description, requiresReview, priority, dueDate, color, uniqueAssignees, participantCount)
+	task, err := newTask(sp.ID, authID, validSectionID, executionModeID, title, description, requiresReview, priorityID, dueDate, color, uniqueAssignees, participantCount)
 	if err != nil {
 		return err
 	}
@@ -462,7 +481,7 @@ func (uc *UseCase) Create(ctx context.Context, authID uint64, spaceSlug string, 
 	})
 }
 
-func (uc *UseCase) Update(ctx context.Context, authID uint64, taskID uint64, title *string, description *string, sectionID *uint64, requiresReview *bool, priority *string, dueDate *string, color *string) error {
+func (uc *UseCase) Update(ctx context.Context, authID uint64, taskID uint64, title *string, description *string, sectionID *uint64, requiresReview *bool, priorityID *uint64, dueDate *string, color *string) error {
 	if authID == 0 || taskID == 0 {
 		return errorsx.BadRequest("Parámetros inválidos")
 	}
@@ -493,7 +512,7 @@ func (uc *UseCase) Update(ctx context.Context, authID uint64, taskID uint64, tit
 		}
 	}
 
-	data, err := buildTaskUpdateData(title, description, sectionID, requiresReview, priority, dueDate, color)
+	data, err := buildTaskUpdateData(title, description, sectionID, requiresReview, priorityID, dueDate, color)
 	if err != nil {
 		return err
 	}

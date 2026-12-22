@@ -43,6 +43,14 @@ func (r *PostgresRepository) GetAllSubmissionStatus(ctx context.Context) ([]mode
 	return data, nil
 }
 
+func (r *PostgresRepository) GetAllPriorities(ctx context.Context) ([]models.TaskPriority, error) {
+	var data []models.TaskPriority
+	if err := r.db.WithContext(ctx).Order("id ASC").Find(&data).Error; err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+	return data, nil
+}
+
 func queryTaskSubmissionItems(baseQuery *gorm.DB, offset int, limit int) ([]Item, int64, error) {
 	var totalCount int64
 
@@ -68,7 +76,8 @@ func queryTaskSubmissionItems(baseQuery *gorm.DB, offset int, limit int) ([]Item
 		submission_statuses.name AS status_name,
 		tasks.title,
 		tasks.description,
-		tasks.priority,
+		tasks.priority_id,
+		COALESCE(task_priorities.name, '') AS priority_name,
 		CASE
 			WHEN tasks.execution_mode_id = 1 THEN COALESCE(u_assignee.first_name, a_assignee.email, '')
 			ELSE COALESCE(STRING_AGG(DISTINCT COALESCE(u_mem.first_name, a_mem.email), ', '), '')
@@ -76,6 +85,7 @@ func queryTaskSubmissionItems(baseQuery *gorm.DB, offset int, limit int) ([]Item
 		tasks.due_date
 	`).
 		Joins("JOIN execution_modes ON execution_modes.id = tasks.execution_mode_id").
+		Joins("LEFT JOIN task_priorities ON task_priorities.id = tasks.priority_id").
 		Joins("LEFT JOIN sections ON sections.id = tasks.section_id").
 		Joins("LEFT JOIN submission_statuses ON submission_statuses.id = task_submissions.status_id").
 		Joins("LEFT JOIN users u_assignee ON u_assignee.auth_id = task_submissions.assignee_id").
@@ -83,7 +93,7 @@ func queryTaskSubmissionItems(baseQuery *gorm.DB, offset int, limit int) ([]Item
 		Joins("LEFT JOIN submission_members sm ON sm.submission_id = task_submissions.id").
 		Joins("LEFT JOIN users u_mem ON u_mem.auth_id = sm.auth_id").
 		Joins("LEFT JOIN auths a_mem ON a_mem.id = sm.auth_id").
-		Group("task_submissions.id, tasks.id, u_assignee.first_name, a_assignee.email,sections.slug,execution_modes.name,submission_statuses.name").
+		Group("task_submissions.id, tasks.id, u_assignee.first_name, a_assignee.email,sections.slug,execution_modes.name,submission_statuses.name,task_priorities.name").
 		Order("tasks.created_at DESC, task_submissions.id ASC").
 		Offset(offset).
 		Limit(limit).
@@ -94,7 +104,7 @@ func queryTaskSubmissionItems(baseQuery *gorm.DB, offset int, limit int) ([]Item
 	return data, totalCount, nil
 }
 
-func (r *PostgresRepository) GetAll(ctx context.Context, spaceID uint64, offset int, limit int, sectionID uint64, memberAuthID uint64, statusID uint64, priority string) ([]Item, int64, error) {
+func (r *PostgresRepository) GetAll(ctx context.Context, spaceID uint64, offset int, limit int, sectionID uint64, memberAuthID uint64, statusID uint64, priorityID uint64) ([]Item, int64, error) {
 	baseQuery := r.db.WithContext(ctx).Model(&models.TaskSubmission{}).
 		Joins("JOIN tasks ON tasks.id = task_submissions.task_id").
 		Where("tasks.space_id = ?", spaceID)
@@ -105,8 +115,8 @@ func (r *PostgresRepository) GetAll(ctx context.Context, spaceID uint64, offset 
 	if statusID > 0 {
 		baseQuery = baseQuery.Where("task_submissions.status_id = ?", statusID)
 	}
-	if priority != "" {
-		baseQuery = baseQuery.Where("tasks.priority = ?", priority)
+	if priorityID > 0 {
+		baseQuery = baseQuery.Where("tasks.priority_id = ?", priorityID)
 	}
 	if memberAuthID > 0 {
 		baseQuery = baseQuery.Where(
@@ -118,7 +128,7 @@ func (r *PostgresRepository) GetAll(ctx context.Context, spaceID uint64, offset 
 	return queryTaskSubmissionItems(baseQuery, offset, limit)
 }
 
-func (r *PostgresRepository) GetAllBySectionID(ctx context.Context, sectionID uint64, authID uint64, isManager bool, offset int, limit int, memberAuthID uint64, statusID uint64, priority string) ([]Item, int64, error) {
+func (r *PostgresRepository) GetAllBySectionID(ctx context.Context, sectionID uint64, authID uint64, isManager bool, offset int, limit int, memberAuthID uint64, statusID uint64, priorityID uint64) ([]Item, int64, error) {
 	baseQuery := r.db.WithContext(ctx).Model(&models.TaskSubmission{}).
 		Joins("JOIN tasks ON tasks.id = task_submissions.task_id").
 		Where("tasks.section_id = ?", sectionID)
@@ -126,8 +136,8 @@ func (r *PostgresRepository) GetAllBySectionID(ctx context.Context, sectionID ui
 	if statusID > 0 {
 		baseQuery = baseQuery.Where("task_submissions.status_id = ?", statusID)
 	}
-	if priority != "" {
-		baseQuery = baseQuery.Where("tasks.priority = ?", priority)
+	if priorityID > 0 {
+		baseQuery = baseQuery.Where("tasks.priority_id = ?", priorityID)
 	}
 
 	if isManager {
@@ -156,6 +166,7 @@ func (r *PostgresRepository) GetTaskByID(ctx context.Context, authID uint64, tas
 	err := r.db.WithContext(ctx).
 		Model(&models.Task{}).
 		Preload("ExecutionMode").
+		Preload("Priority").
 		Preload("Section").
 		Joins("JOIN spaces s ON s.id = tasks.space_id").
 		Where("tasks.id = ? AND s.active = TRUE AND (s.created_by = ? OR EXISTS (SELECT 1 FROM space_members WHERE space_id = s.id AND auth_id = ? AND status_id = 2))", taskID, authID, authID).
@@ -437,7 +448,8 @@ func (r *PostgresRepository) GetCalendar(ctx context.Context, spaceID uint64, au
 			tasks.execution_mode_id,
 			task_submissions.status_id,
 			tasks.title,
-			tasks.priority,
+			tasks.priority_id,
+			COALESCE(task_priorities.name, '') AS priority_name,
 			tasks.color,
 			tasks.due_date,
 			CASE
@@ -476,6 +488,7 @@ func (r *PostgresRepository) GetCalendar(ctx context.Context, spaceID uint64, au
 			END AS members_raw
 		`).
 		Joins("JOIN tasks ON tasks.id = task_submissions.task_id").
+		Joins("LEFT JOIN task_priorities ON task_priorities.id = tasks.priority_id").
 		Joins("LEFT JOIN sections ON sections.id = tasks.section_id").
 		Joins("LEFT JOIN users u_assignee ON u_assignee.auth_id = task_submissions.assignee_id").
 		Joins("LEFT JOIN auths a_assignee ON a_assignee.id = task_submissions.assignee_id").
@@ -485,8 +498,8 @@ func (r *PostgresRepository) GetCalendar(ctx context.Context, spaceID uint64, au
 		q = q.Where("tasks.section_id = ?", filter.SectionID)
 	}
 
-	if filter.Priority != "" {
-		q = q.Where("tasks.priority = ?", filter.Priority)
+	if filter.PriorityID > 0 {
+		q = q.Where("tasks.priority_id = ?", filter.PriorityID)
 	}
 
 	if filter.Search != "" {

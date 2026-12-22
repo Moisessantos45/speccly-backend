@@ -15,6 +15,7 @@ func TaskRoutes(rg *gin.RouterGroup) {
 	{
 		protected.GET("/execution-modes", h.GetAllExecutionModes)
 		protected.GET("/submission-statuses", h.GetAllSubmissionStatus)
+		protected.GET("/priorities", h.GetAllPriorities)
 		protected.GET("/space/:slug", h.GetAll)
 		protected.GET("/space/:slug/calendar", h.GetCalendar)
 		protected.GET("/section/:slug", h.GetAllBySectionSlug)

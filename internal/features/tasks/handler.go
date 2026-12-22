@@ -15,7 +15,7 @@ type CreateTaskInput struct {
 	Title           string   `json:"title" binding:"required"`
 	Description     string   `json:"description"`
 	RequiresReview  *bool    `json:"requires_review"`
-	Priority        string   `json:"priority"`
+	PriorityID      *uint64  `json:"priority_id"`
 	DueDate         *string  `json:"due_date"`
 	Color           string   `json:"color"`
 	AssigneeIDs     []uint64 `json:"assignee_ids" binding:"required,min=1"`
@@ -26,7 +26,7 @@ type UpdateTaskInput struct {
 	Description    *string `json:"description"`
 	SectionID      *uint64 `json:"section_id"`
 	RequiresReview *bool   `json:"requires_review"`
-	Priority       *string `json:"priority"`
+	PriorityID     *uint64 `json:"priority_id"`
 	DueDate        *string `json:"due_date"`
 	Color          *string `json:"color"`
 }
@@ -100,6 +100,26 @@ func (h *Handler) GetAllSubmissionStatus(c *gin.Context) {
 	})
 }
 
+func (h *Handler) GetAllPriorities(c *gin.Context) {
+	_, userID, err := utils.ExtractedParamsJwt(c)
+	if err != nil {
+		jwtError(c, err)
+		return
+	}
+
+	result, err := h.s.GetAllPriorities(c.Request.Context(), userID)
+	if err != nil {
+		helper.RespondError(c, err)
+		return
+	}
+
+	c.JSON(200, gin.H{
+		"data":    result,
+		"message": "Prioridades obtenidas correctamente",
+		"success": true,
+	})
+}
+
 func (h *Handler) GetAll(c *gin.Context) {
 	_, userID, err := utils.ExtractedParamsJwt(c)
 	if err != nil {
@@ -119,7 +139,7 @@ func (h *Handler) GetAll(c *gin.Context) {
 		return
 	}
 
-	result, err := h.s.GetAll(c.Request.Context(), userID, spaceSlug, params.SectionID, params.AssigneeID, params.StatusID, params.Priority, params.Page, params.PageSize)
+	result, err := h.s.GetAll(c.Request.Context(), userID, spaceSlug, params.SectionID, params.AssigneeID, params.StatusID, params.PriorityID, params.Page, params.PageSize)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
@@ -151,7 +171,7 @@ func (h *Handler) GetAllBySectionSlug(c *gin.Context) {
 		return
 	}
 
-	result, err := h.s.GetAllBySectionSlug(c.Request.Context(), userID, sectionSlug, params.AssigneeID, params.StatusID, params.Priority, params.Page, params.PageSize)
+	result, err := h.s.GetAllBySectionSlug(c.Request.Context(), userID, sectionSlug, params.AssigneeID, params.StatusID, params.PriorityID, params.Page, params.PageSize)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
@@ -190,7 +210,7 @@ func (h *Handler) GetCalendar(c *gin.Context) {
 		SectionID:  params.SectionID,
 		StatusID:   params.StatusID,
 		AssigneeID: params.AssigneeID,
-		Priority:   params.Priority,
+		PriorityID: params.PriorityID,
 		Search:     params.Query,
 	})
 	if err != nil {
@@ -249,7 +269,7 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
-	err = h.s.Create(c.Request.Context(), userID, spaceSlug, req.SectionID, req.ExecutionModeID, req.Title, req.Description, req.RequiresReview, req.Priority, req.DueDate, req.Color, req.AssigneeIDs)
+	err = h.s.Create(c.Request.Context(), userID, spaceSlug, req.SectionID, req.ExecutionModeID, req.Title, req.Description, req.RequiresReview, req.PriorityID, req.DueDate, req.Color, req.AssigneeIDs)
 	if err != nil {
 		helper.RespondError(c, err)
 		return
@@ -279,7 +299,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	err = h.s.Update(c.Request.Context(), userID, taskID, req.Title, req.Description, req.SectionID, req.RequiresReview, req.Priority, req.DueDate, req.Color)
+	err = h.s.Update(c.Request.Context(), userID, taskID, req.Title, req.Description, req.SectionID, req.RequiresReview, req.PriorityID, req.DueDate, req.Color)
 	if err != nil {
 		helper.RespondError(c, err)
 		return

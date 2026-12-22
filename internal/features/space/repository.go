@@ -387,6 +387,7 @@ func (r *PostgresRepository) GetDashboard(ctx context.Context, spaceID uint64, a
 		reviewQ := applyVisibility(
 			r.db.WithContext(ctx).Table("task_submissions").
 				Joins("JOIN tasks ON tasks.id = task_submissions.task_id").
+				Joins("LEFT JOIN task_priorities ON task_priorities.id = tasks.priority_id").
 				Joins("LEFT JOIN sections ON sections.id = tasks.section_id").
 				Joins("LEFT JOIN users ON users.auth_id = task_submissions.assignee_id").
 				Joins("LEFT JOIN auths ON auths.id = task_submissions.assignee_id").
@@ -400,7 +401,8 @@ func (r *PostgresRepository) GetDashboard(ctx context.Context, spaceID uint64, a
 			COALESCE(sections.slug::text, '') AS section_slug,
 			COALESCE(sections.name, '') AS section_name,
 			task_submissions.status_id,
-			tasks.priority,
+			tasks.priority_id,
+			COALESCE(task_priorities.name, '') AS priority_name,
 			task_submissions.assignee_id,
 			CASE
 				WHEN tasks.execution_mode_id = 2 OR task_submissions.assignee_id IS NULL THEN 'Colaborativa'
@@ -462,6 +464,7 @@ func (r *PostgresRepository) GetDashboard(ctx context.Context, spaceID uint64, a
 	upcomingQ := applyVisibility(
 		r.db.WithContext(ctx).Table("task_submissions").
 			Joins("JOIN tasks ON tasks.id = task_submissions.task_id").
+			Joins("LEFT JOIN task_priorities ON task_priorities.id = tasks.priority_id").
 			Joins("LEFT JOIN sections ON sections.id = tasks.section_id").
 			Where("tasks.space_id = ? AND tasks.due_date IS NOT NULL AND tasks.due_date <> '' AND tasks.due_date >= ? AND task_submissions.status_id NOT IN ?", spaceID, utils.AppTodayString(), []uint64{8, 9}),
 	)
@@ -473,11 +476,12 @@ func (r *PostgresRepository) GetDashboard(ctx context.Context, spaceID uint64, a
 		COALESCE(sections.slug::text, '') AS section_slug,
 		COALESCE(sections.name, '') AS section_name,
 		task_submissions.status_id,
-		tasks.priority,
+		tasks.priority_id,
+		COALESCE(task_priorities.name, '') AS priority_name,
 		tasks.due_date,
 		tasks.color
 	`).
-		Order(`tasks.due_date ASC, CASE tasks.priority WHEN 'URGENT' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 ELSE 4 END ASC, task_submissions.id ASC`).
+		Order("tasks.due_date ASC, tasks.priority_id DESC, task_submissions.id ASC").
 		Limit(limit).
 		Find(&upcoming).Error; err != nil {
 		return nil, helper.TranslateDBError(err)
