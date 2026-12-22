@@ -400,6 +400,7 @@ func (r *PostgresRepository) GetDashboard(ctx context.Context, spaceID uint64, a
 			COALESCE(sections.slug::text, '') AS section_slug,
 			COALESCE(sections.name, '') AS section_name,
 			task_submissions.status_id,
+			tasks.priority,
 			task_submissions.assignee_id,
 			CASE
 				WHEN tasks.execution_mode_id = 2 OR task_submissions.assignee_id IS NULL THEN 'Colaborativa'
@@ -472,10 +473,11 @@ func (r *PostgresRepository) GetDashboard(ctx context.Context, spaceID uint64, a
 		COALESCE(sections.slug::text, '') AS section_slug,
 		COALESCE(sections.name, '') AS section_name,
 		task_submissions.status_id,
+		tasks.priority,
 		tasks.due_date,
 		tasks.color
 	`).
-		Order("tasks.due_date ASC, task_submissions.id ASC").
+		Order(`tasks.due_date ASC, CASE tasks.priority WHEN 'URGENT' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 ELSE 4 END ASC, task_submissions.id ASC`).
 		Limit(limit).
 		Find(&upcoming).Error; err != nil {
 		return nil, helper.TranslateDBError(err)

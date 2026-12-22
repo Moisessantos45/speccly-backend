@@ -159,6 +159,7 @@ type Task struct {
 	Description string `json:"description" gorm:"type:text;not null;default:''"`
 
 	RequiresReview bool    `json:"requires_review" gorm:"not null;default:true"`
+	Priority       string  `json:"priority" gorm:"size:10;not null;default:'MEDIUM';index"`
 	DueDate        *string `json:"due_date" gorm:"size:20"`
 	Color          string  `json:"color" gorm:"size:20;not null;default:'#000000'"`
 
@@ -217,6 +218,20 @@ type SubmissionComment struct {
 	Author     Auth           `json:"-" gorm:"foreignKey:AuthorID"`
 }
 
+type SubmissionEvent struct {
+	ID           uint64    `json:"id" gorm:"primaryKey"`
+	SubmissionID uint64    `json:"submission_id" gorm:"not null;index"`
+	ActorID      uint64    `json:"actor_id" gorm:"not null;index"`
+	FromStatusID uint64    `json:"from_status_id" gorm:"not null;index"`
+	ToStatusID   uint64    `json:"to_status_id" gorm:"not null;index"`
+	CreatedAt    time.Time `json:"created_at" gorm:"autoCreateTime"`
+
+	Submission TaskSubmission   `json:"-" gorm:"foreignKey:SubmissionID"`
+	Actor      Auth             `json:"-" gorm:"foreignKey:ActorID"`
+	FromStatus SubmissionStatus `json:"-" gorm:"foreignKey:FromStatusID"`
+	ToStatus   SubmissionStatus `json:"-" gorm:"foreignKey:ToStatusID"`
+}
+
 func (s *Space) BeforeCreate(tx *gorm.DB) (err error) {
 	newUUID, err := uuid.NewV7()
 	if err != nil {
@@ -251,4 +266,5 @@ var Models = []any{
 	&TaskSubmission{},
 	&SubmissionMember{},
 	&SubmissionComment{},
+	&SubmissionEvent{},
 }

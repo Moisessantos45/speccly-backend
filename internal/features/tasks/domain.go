@@ -26,6 +26,11 @@ const (
 	RoleTechLead  uint64 = 1
 	RoleDeveloper uint64 = 2
 	RoleMember    uint64 = 3
+
+	PriorityLow    = "LOW"
+	PriorityMedium = "MEDIUM"
+	PriorityHigh   = "HIGH"
+	PriorityUrgent = "URGENT"
 )
 
 var ManagerRoles = []uint64{RoleTechLead, RoleDeveloper}
@@ -40,6 +45,7 @@ type Item struct {
 	StatusName        string  `json:"status_name"`
 	Title             string  `json:"title"`
 	Description       string  `json:"description"`
+	Priority          string  `json:"priority"`
 	AssigneeName      string  `json:"assignee_name"`
 	DueDate           *string `json:"due_date"`
 }
@@ -95,6 +101,18 @@ type CommentItem struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+type SubmissionEventItem struct {
+	ID             uint64    `json:"id"`
+	SubmissionID   uint64    `json:"submission_id"`
+	ActorID        uint64    `json:"actor_id"`
+	ActorName      string    `json:"actor_name"`
+	FromStatusID   uint64    `json:"from_status_id"`
+	FromStatusName string    `json:"from_status_name"`
+	ToStatusID     uint64    `json:"to_status_id"`
+	ToStatusName   string    `json:"to_status_name"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
 type CalendarRange struct {
 	StartDate string `json:"start_date"`
 	EndDate   string `json:"end_date"`
@@ -114,6 +132,7 @@ type CalendarItem struct {
 	ExecutionModeID uint64           `json:"execution_mode_id"`
 	StatusID        uint64           `json:"status_id"`
 	Title           string           `json:"title"`
+	Priority        string           `json:"priority"`
 	Color           string           `json:"color"`
 	DueDate         string           `json:"due_date"`
 	AssigneeID      *uint64          `json:"assignee_id"`
@@ -135,6 +154,7 @@ type CalendarFilter struct {
 	SectionID  uint64
 	StatusID   uint64
 	AssigneeID uint64
+	Priority   string
 	Search     string
 }
 
@@ -142,8 +162,8 @@ type Repository interface {
 	WithTransaction(fn func(repo Repository) error) error
 	GetAllExecutionModes(ctx context.Context) ([]models.ExecutionMode, error)
 	GetAllSubmissionStatus(ctx context.Context) ([]models.SubmissionStatus, error)
-	GetAll(ctx context.Context, spaceID uint64, offset int, limit int, sectionID uint64, memberAuthID uint64, statusID uint64) ([]Item, int64, error)
-	GetAllBySectionID(ctx context.Context, sectionID uint64, authID uint64, isManager bool, offset int, limit int, memberAuthID uint64, statusID uint64) ([]Item, int64, error)
+	GetAll(ctx context.Context, spaceID uint64, offset int, limit int, sectionID uint64, memberAuthID uint64, statusID uint64, priority string) ([]Item, int64, error)
+	GetAllBySectionID(ctx context.Context, sectionID uint64, authID uint64, isManager bool, offset int, limit int, memberAuthID uint64, statusID uint64, priority string) ([]Item, int64, error)
 	GetCalendar(ctx context.Context, spaceID uint64, authID uint64, isManager bool, filter CalendarFilter) ([]CalendarItem, error)
 
 	GetTaskByID(ctx context.Context, authID uint64, taskID uint64) (*models.Task, error)
@@ -167,24 +187,28 @@ type Repository interface {
 
 	CreateComment(ctx context.Context, comment *models.SubmissionComment) error
 	GetCommentsBySubmissionID(ctx context.Context, submissionID uint64) ([]CommentItem, error)
+
+	CreateSubmissionEvent(ctx context.Context, event *models.SubmissionEvent) error
+	GetSubmissionEvents(ctx context.Context, submissionID uint64) ([]SubmissionEventItem, error)
 }
 
 type Service interface {
 	GetAllExecutionModes(ctx context.Context, authID uint64) ([]models.ExecutionMode, error)
 	GetAllSubmissionStatus(ctx context.Context, authID uint64) ([]models.SubmissionStatus, error)
-	GetAll(ctx context.Context, authID uint64, spaceSlug string, sectionID uint64, memberAuthID uint64, statusID uint64, page int, pageSize int) (*Paginated, error)
-	GetAllBySectionSlug(ctx context.Context, authID uint64, sectionSlug string, memberAuthID uint64, statusID uint64, page int, pageSize int) (*Paginated, error)
+	GetAll(ctx context.Context, authID uint64, spaceSlug string, sectionID uint64, memberAuthID uint64, statusID uint64, priority string, page int, pageSize int) (*Paginated, error)
+	GetAllBySectionSlug(ctx context.Context, authID uint64, sectionSlug string, memberAuthID uint64, statusID uint64, priority string, page int, pageSize int) (*Paginated, error)
 	GetCalendar(ctx context.Context, authID uint64, spaceSlug string, filter CalendarFilter) (*CalendarResponse, error)
 	GetByID(ctx context.Context, authID uint64, taskID uint64) (*TaskDetail, error)
 
-	Create(ctx context.Context, authID uint64, spaceSlug string, sectionID *uint64, executionModeID uint64, title string, description string, requiresReview *bool, dueDate *string, color string, assigneeIDs []uint64) error
-	Update(ctx context.Context, authID uint64, taskID uint64, title *string, description *string, sectionID *uint64, requiresReview *bool, dueDate *string, color *string) error
+	Create(ctx context.Context, authID uint64, spaceSlug string, sectionID *uint64, executionModeID uint64, title string, description string, requiresReview *bool, priority string, dueDate *string, color string, assigneeIDs []uint64) error
+	Update(ctx context.Context, authID uint64, taskID uint64, title *string, description *string, sectionID *uint64, requiresReview *bool, priority *string, dueDate *string, color *string) error
 
 	AddAssignees(ctx context.Context, authID uint64, taskID uint64, assigneeIDs []uint64) error
 	RemoveAssignees(ctx context.Context, authID uint64, taskID uint64, assigneeIDs []uint64) error
 
 	UpdateSubmissionStatus(ctx context.Context, authID uint64, submissionID uint64, statusID uint64) error
 	UpdateSubmissionContent(ctx context.Context, authID uint64, submissionID uint64, content string) error
+	GetSubmissionEvents(ctx context.Context, authID uint64, submissionID uint64) ([]SubmissionEventItem, error)
 
 	AddComment(ctx context.Context, authID uint64, submissionID uint64, content string) error
 	GetComments(ctx context.Context, authID uint64, submissionID uint64) ([]CommentItem, error)
@@ -230,6 +254,22 @@ func isAllowedPersonalAssigneeStatus(statusID uint64) bool {
 	}
 }
 
+func normalizePriority(raw string, allowEmpty bool) (string, error) {
+	p := strings.ToUpper(strings.TrimSpace(raw))
+	if p == "" {
+		if allowEmpty {
+			return PriorityMedium, nil
+		}
+		return "", errorsx.BadRequest("Prioridad inválida (valores permitidos: LOW, MEDIUM, HIGH, URGENT)")
+	}
+	switch p {
+	case PriorityLow, PriorityMedium, PriorityHigh, PriorityUrgent:
+		return p, nil
+	default:
+		return "", errorsx.BadRequest("Prioridad inválida (valores permitidos: LOW, MEDIUM, HIGH, URGENT)")
+	}
+}
+
 func validateDueDate(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	parsed, err := time.Parse("2006-01-02", trimmed)
@@ -245,7 +285,7 @@ func validateDueDate(raw string) (string, error) {
 	return trimmed, nil
 }
 
-func newTask(spaceID uint64, authID uint64, sectionID *uint64, executionModeID uint64, title string, description string, requiresReview *bool, dueDate *string, color string, assigneeIDs []uint64, participantCount int64) (*models.Task, error) {
+func newTask(spaceID uint64, authID uint64, sectionID *uint64, executionModeID uint64, title string, description string, requiresReview *bool, priority string, dueDate *string, color string, assigneeIDs []uint64, participantCount int64) (*models.Task, error) {
 	if spaceID == 0 || authID == 0 {
 		return nil, errorsx.BadRequest("Parámetros inválidos")
 	}
@@ -257,6 +297,11 @@ func newTask(spaceID uint64, authID uint64, sectionID *uint64, executionModeID u
 
 	if executionModeID != ExecutionModeIndividual && executionModeID != ExecutionModeCollaborative {
 		return nil, errorsx.BadRequest("Modo de ejecución inválido (1 = INDIVIDUAL, 2 = COLLABORATIVE)")
+	}
+
+	validPriority, err := normalizePriority(priority, true)
+	if err != nil {
+		return nil, err
 	}
 
 	review := true
@@ -291,12 +336,13 @@ func newTask(spaceID uint64, authID uint64, sectionID *uint64, executionModeID u
 		Title:           title,
 		Description:     strings.TrimSpace(description),
 		RequiresReview:  review,
+		Priority:        validPriority,
 		DueDate:         cleanDueDate,
 		Color:           color,
 	}, nil
 }
 
-func buildTaskUpdateData(title *string, description *string, sectionID *uint64, requiresReview *bool, dueDate *string, color *string) (map[string]any, error) {
+func buildTaskUpdateData(title *string, description *string, sectionID *uint64, requiresReview *bool, priority *string, dueDate *string, color *string) (map[string]any, error) {
 	data := make(map[string]any)
 
 	if title != nil && strings.TrimSpace(*title) != "" {
@@ -314,6 +360,13 @@ func buildTaskUpdateData(title *string, description *string, sectionID *uint64, 
 	}
 	if requiresReview != nil {
 		data["requires_review"] = *requiresReview
+	}
+	if priority != nil {
+		validPriority, err := normalizePriority(*priority, false)
+		if err != nil {
+			return nil, err
+		}
+		data["priority"] = validPriority
 	}
 	if dueDate != nil {
 		trimmed := strings.TrimSpace(*dueDate)

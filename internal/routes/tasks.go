@@ -30,6 +30,7 @@ func TaskRoutes(rg *gin.RouterGroup) {
 		{
 			submissions.PUT("/:submission_id/status", h.UpdateSubmissionStatus)
 			submissions.PUT("/:submission_id/content", h.UpdateSubmissionContent)
+			submissions.GET("/:submission_id/events", h.GetSubmissionEvents)
 			submissions.POST("/:submission_id/comments", h.AddComment)
 			submissions.GET("/:submission_id/comments", h.GetComments)
 		}

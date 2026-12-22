@@ -68,6 +68,7 @@ func queryTaskSubmissionItems(baseQuery *gorm.DB, offset int, limit int) ([]Item
 		submission_statuses.name AS status_name,
 		tasks.title,
 		tasks.description,
+		tasks.priority,
 		CASE
 			WHEN tasks.execution_mode_id = 1 THEN COALESCE(u_assignee.first_name, a_assignee.email, '')
 			ELSE COALESCE(STRING_AGG(DISTINCT COALESCE(u_mem.first_name, a_mem.email), ', '), '')
@@ -93,7 +94,7 @@ func queryTaskSubmissionItems(baseQuery *gorm.DB, offset int, limit int) ([]Item
 	return data, totalCount, nil
 }
 
-func (r *PostgresRepository) GetAll(ctx context.Context, spaceID uint64, offset int, limit int, sectionID uint64, memberAuthID uint64, statusID uint64) ([]Item, int64, error) {
+func (r *PostgresRepository) GetAll(ctx context.Context, spaceID uint64, offset int, limit int, sectionID uint64, memberAuthID uint64, statusID uint64, priority string) ([]Item, int64, error) {
 	baseQuery := r.db.WithContext(ctx).Model(&models.TaskSubmission{}).
 		Joins("JOIN tasks ON tasks.id = task_submissions.task_id").
 		Where("tasks.space_id = ?", spaceID)
@@ -103,6 +104,9 @@ func (r *PostgresRepository) GetAll(ctx context.Context, spaceID uint64, offset 
 	}
 	if statusID > 0 {
 		baseQuery = baseQuery.Where("task_submissions.status_id = ?", statusID)
+	}
+	if priority != "" {
+		baseQuery = baseQuery.Where("tasks.priority = ?", priority)
 	}
 	if memberAuthID > 0 {
 		baseQuery = baseQuery.Where(
@@ -114,13 +118,16 @@ func (r *PostgresRepository) GetAll(ctx context.Context, spaceID uint64, offset 
 	return queryTaskSubmissionItems(baseQuery, offset, limit)
 }
 
-func (r *PostgresRepository) GetAllBySectionID(ctx context.Context, sectionID uint64, authID uint64, isManager bool, offset int, limit int, memberAuthID uint64, statusID uint64) ([]Item, int64, error) {
+func (r *PostgresRepository) GetAllBySectionID(ctx context.Context, sectionID uint64, authID uint64, isManager bool, offset int, limit int, memberAuthID uint64, statusID uint64, priority string) ([]Item, int64, error) {
 	baseQuery := r.db.WithContext(ctx).Model(&models.TaskSubmission{}).
 		Joins("JOIN tasks ON tasks.id = task_submissions.task_id").
 		Where("tasks.section_id = ?", sectionID)
 
 	if statusID > 0 {
 		baseQuery = baseQuery.Where("task_submissions.status_id = ?", statusID)
+	}
+	if priority != "" {
+		baseQuery = baseQuery.Where("tasks.priority = ?", priority)
 	}
 
 	if isManager {
@@ -388,6 +395,37 @@ func (r *PostgresRepository) GetCommentsBySubmissionID(ctx context.Context, subm
 	return items, nil
 }
 
+func (r *PostgresRepository) CreateSubmissionEvent(ctx context.Context, event *models.SubmissionEvent) error {
+	return helper.TranslateDBError(r.db.WithContext(ctx).Create(event).Error)
+}
+
+func (r *PostgresRepository) GetSubmissionEvents(ctx context.Context, submissionID uint64) ([]SubmissionEventItem, error) {
+	var items []SubmissionEventItem
+	if err := r.db.WithContext(ctx).Model(&models.SubmissionEvent{}).
+		Select(`
+			submission_events.id,
+			submission_events.submission_id,
+			submission_events.actor_id,
+			COALESCE(users.first_name, auths.email, '') AS actor_name,
+			submission_events.from_status_id,
+			COALESCE(fs.name, '') AS from_status_name,
+			submission_events.to_status_id,
+			COALESCE(ts.name, '') AS to_status_name,
+			submission_events.created_at
+		`).
+		Joins("LEFT JOIN users ON users.auth_id = submission_events.actor_id").
+		Joins("LEFT JOIN auths ON auths.id = submission_events.actor_id").
+		Joins("LEFT JOIN submission_statuses fs ON fs.id = submission_events.from_status_id").
+		Joins("LEFT JOIN submission_statuses ts ON ts.id = submission_events.to_status_id").
+		Where("submission_events.submission_id = ?", submissionID).
+		Order("submission_events.created_at ASC, submission_events.id ASC").
+		Find(&items).Error; err != nil {
+		return nil, helper.TranslateDBError(err)
+	}
+
+	return items, nil
+}
+
 func (r *PostgresRepository) GetCalendar(ctx context.Context, spaceID uint64, authID uint64, isManager bool, filter CalendarFilter) ([]CalendarItem, error) {
 	q := r.db.WithContext(ctx).Table("task_submissions").
 		Select(`
@@ -399,6 +437,7 @@ func (r *PostgresRepository) GetCalendar(ctx context.Context, spaceID uint64, au
 			tasks.execution_mode_id,
 			task_submissions.status_id,
 			tasks.title,
+			tasks.priority,
 			tasks.color,
 			tasks.due_date,
 			CASE
@@ -444,6 +483,10 @@ func (r *PostgresRepository) GetCalendar(ctx context.Context, spaceID uint64, au
 
 	if filter.SectionID > 0 {
 		q = q.Where("tasks.section_id = ?", filter.SectionID)
+	}
+
+	if filter.Priority != "" {
+		q = q.Where("tasks.priority = ?", filter.Priority)
 	}
 
 	if filter.Search != "" {

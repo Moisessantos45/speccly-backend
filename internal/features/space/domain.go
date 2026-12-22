@@ -83,6 +83,7 @@ type DashboardReviewItem struct {
 	SectionSlug  string  `json:"section_slug"`
 	SectionName  string  `json:"section_name"`
 	StatusID     uint64  `json:"status_id"`
+	Priority     string  `json:"priority"`
 	AssigneeID   *uint64 `json:"assignee_id"`
 	AssigneeName string  `json:"assignee_name"`
 	DueDate      *string `json:"due_date"`
@@ -116,6 +117,7 @@ type DashboardUpcomingTask struct {
 	SectionSlug  string  `json:"section_slug"`
 	SectionName  string  `json:"section_name"`
 	StatusID     uint64  `json:"status_id"`
+	Priority     string  `json:"priority"`
 	DueDate      string  `json:"due_date"`
 	Color        string  `json:"color"`
 }

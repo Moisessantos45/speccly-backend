@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,6 +21,7 @@ type StateQueryParams struct {
 	StatusID   uint64 `form:"status_id"`
 	SectionID  uint64 `form:"section_id"`
 	AssigneeID uint64 `form:"assignee_id"`
+	Priority   string `form:"priority"`
 	Query      string `form:"search"`
 }
 
@@ -87,6 +89,8 @@ func ParseStateQuery(c *gin.Context) (StateQueryParams, error) {
 		return StateQueryParams{}, errors.New("parámetro 'assignee_id' inválido")
 	}
 
+	priority := strings.ToUpper(strings.TrimSpace(c.DefaultQuery("priority", "")))
+
 	query, err := NormalizeSearch(c.DefaultQuery("search", ""))
 	if err != nil {
 		return StateQueryParams{}, fmt.Errorf("parámetro 'search' inválido: %v", err)
@@ -99,6 +103,7 @@ func ParseStateQuery(c *gin.Context) (StateQueryParams, error) {
 		StatusID:   statusID,
 		SectionID:  sectionID,
 		AssigneeID: assigneeID,
+		Priority:   priority,
 		Query:      query,
 	}, nil
 }
