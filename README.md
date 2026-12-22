@@ -30,18 +30,25 @@ Además de servir como gestor personal, el proyecto tiene un objetivo práctico 
 
 ## Arquitectura y estructura del proyecto
 
-El proyecto sigue una arquitectura modular orientada a funcionalidades (**Vertical Slices** / *Feature-based Architecture*) combinada con una separación estricta por capas dentro de cada módulo:
+El proyecto adopta una arquitectura de **Monolito Modular orientado a funcionalidades (*Vertical Slice Architecture*)**, combinada internamente con una **separación por capas inspirada en Clean Architecture / Arquitectura Hexagonal pragmática**.
+
+### Por qué esta arquitectura
+- **Alta cohesión por dominio:** todo lo necesario para entender o modificar un módulo (`auth`, `user`, `space`, `section`, `tasks`, `storage`) vive agrupado en una sola carpeta en lugar de dispersarse en carpetas globales por tipo de archivo.
+- **Bajo acoplamiento entre módulos:** cuando un módulo necesita colaborar con otro (por ejemplo, `tasks` consultando permisos de `space` o metadatos de `section`), solo depende de su interfaz `Service` inyectada desde `internal/routes/deps.go`, nunca de su repositorio ni de sus detalles internos.
+- **Simplicidad operativa:** se compila y despliega como un único binario en Go, evitando la latencia de red y complejidad de infraestructura de los microservicios, pero conservando fronteras claras que permitirían escalar o extraer módulos si creciera la demanda.
+
+### Flujo de capas y regla de dependencias
 
 ```text
-HTTP Request -> Middleware Chain -> Handler -> UseCase -> Domain / Repository -> PostgreSQL & Redis
+HTTP Request -> Middleware Chain -> Handler -> UseCase -> Domain (interfaces y reglas) <- Repository -> PostgreSQL & Redis
 ```
 
-Cada módulo en `internal/features/<modulo>` encapsula sus cuatro responsabilidades:
+Cada módulo en `internal/features/<modulo>` encapsula cuatro archivos con responsabilidades estrictas:
 
-- **`handler.go`**: traducción HTTP (extracción de contexto JWT, parámetros de ruta/query, binding JSON y códigos de respuesta). No contiene reglas de negocio.
-- **`usecase.go`**: orquestación de casos de uso, validaciones de negocio, verificación de permisos y coordinación entre servicios o transacciones.
-- **`domain.go`**: contratos (`Repository` y `Service`), DTOs de lectura/proyección, constructores de entidades, construcción de mapas de actualización y reglas puras de dominio (como la máquina de estados).
-- **`repository.go`**: acceso exclusivo a PostgreSQL (SQL puro/GORM), sin lógica de autorización ni validaciones de negocio.
+- **`handler.go` (Capa de transporte HTTP):** extrae contexto de autenticación, parámetros de ruta/query, ejecuta binding JSON y traduce resultados o errores de aplicación (`errorsx`) a respuestas HTTP. No contiene reglas de negocio.
+- **`usecase.go` (Capa de aplicación):** orquesta casos de uso, coordina permisos, caché en Redis, transacciones explícitas y llamadas a otros servicios. Depende de la interfaz `Repository`, no de GORM.
+- **`domain.go` (Núcleo del módulo):** define contratos (`Repository` y `Service`), DTOs de proyección, constructores de entidades (`new*`), mapas de actualización controlada (`build*UpdateData`) y reglas puras de negocio (como la máquina de estados y validación de fechas).
+- **`repository.go` (Capa de infraestructura/datos):** implementa `Repository` con acceso exclusivo a PostgreSQL (GORM / SQL proyectado), sin lógica de autorización ni validaciones de negocio.
 
 ### Estructura de directorios
 
